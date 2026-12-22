@@ -37,6 +37,15 @@ const hari = d => d.toLocaleDateString("en-CA", { timeZone: ZONA }); // YYYY-MM-
 const waktu = d => d.toLocaleString("id-ID", { timeZone: ZONA, dateStyle: "medium", timeStyle: "short" });
 let data = [], user = null, peran = "", jenis = "", stop = null, stopPetugas = null, sibuk = false, urutCek = 0;
 
+// Selain admin, NIK disensor: 4 angka depan dan 4 angka belakang saja
+const samar = nik => nik.slice(0, 4) + "********" + nik.slice(-4);
+const sensor = nik => peran === "admin" ? nik : samar(nik);
+const daftarAlamat = document.createElement("datalist");
+daftarAlamat.id = "daftar-alamat"; document.body.append(daftarAlamat);
+$("alamat").setAttribute("list", daftarAlamat.id);
+const tombolLuar = document.createElement("button");
+tombolLuar.textContent = "PDF Pihak Luar (NIK disensor)"; tombolLuar.hidden = true;
+$("b-pdf").after(tombolLuar);
 function status(t, c = "") { $("status").textContent = t; $("status").className = c; $("status").hidden = !t; }
 function pesan(t, c = "") { $("pesan").textContent = t; $("pesan").className = c; }
 function sel(tr, teks) { const td = document.createElement("td"); td.textContent = teks; tr.append(td); return td; }
@@ -78,6 +87,7 @@ onAuthStateChanged(auth, async u => {
     await signOut(auth); return;
   }
   status(""); $("app").hidden = false;
+  $("nik").style.setProperty("-webkit-text-security", peran === "admin" ? "none" : "disc");
   $("siapa").textContent = "Petugas: " + user + " (" + peran + ")";
   if (peran === "admin") {
     $("nav-petugas").hidden = false;
@@ -203,7 +213,7 @@ function saran(teks, minimal) {
   for (const o of cocok) {
     const b = document.createElement("button"), n = document.createElement("b"), k = document.createElement("small");
     b.type = "button"; n.textContent = o.nama;
-    k.textContent = o.nik + " | sudah beli: " + o.beli.join(", ");
+    k.textContent = sensor(o.nik) + " | " + (o.alamat || "alamat kosong") + " | sudah beli: " + o.beli.join(", ");
     b.append(n, k);
     b.onclick = () => {
       $("nik").value = o.nik; $("nama").value = o.nama; $("alamat").value = o.alamat;
@@ -290,12 +300,15 @@ function render() {
     for (const j of aktif) sel(tr, data.filter(x => x.jenis === j && hari(x.tanggal) === k).length);
     $("minggu").append(tr);
   }
+  const alamat = new Map(data.filter(x => x.alamat).map(x => [x.alamat.toLowerCase(), x.alamat]));
+  daftarAlamat.replaceChildren(...[...alamat.values()].map(v => new Option(v)));
+  tombolLuar.hidden = peran !== "admin";
   const rows = tersaring();
   $("jumlah").textContent = rows.length + " transaksi" + (rows.length > 200 ? " (tampil 200 terbaru, PDF memuat semua)" : "");
   $("isi").textContent = "";
   for (const x of rows.slice(0, 200)) {
     const tr = document.createElement("tr");
-    [waktu(x.tanggal), x.nik, x.nama, x.alamat, namaBarang(x), x.petugas].forEach(v => sel(tr, v));
+    [waktu(x.tanggal), sensor(x.nik), x.nama, x.alamat, namaBarang(x), x.petugas].forEach(v => sel(tr, v));
     const td = sel(tr, "");
     if (peran === "admin") {
       const b = document.createElement("button");
@@ -312,7 +325,7 @@ function render() {
 }
 ["f-jenis", "f-dari", "f-sampai", "f-cari"].forEach(id => $(id).oninput = render);
 
-$("b-pdf").onclick = () => {
+function buatPdf(luar) {
   const rows = tersaring();
   const pdf = new window.jspdf.jsPDF({ orientation: "landscape" });
   pdf.addImage(document.querySelector("img.logo").src, "PNG", 14, 6, 24, 24);
@@ -327,7 +340,7 @@ $("b-pdf").onclick = () => {
   pdf.autoTable({
     startY: Math.max(34, 26 + ringkas.length * 5),
     head: [["No", "Waktu", "NIK", "Nama", "Alamat", "Barang", "Petugas"]],
-    body: rows.map((x, i) => [i + 1, waktu(x.tanggal), x.nik, x.nama, x.alamat, namaBarang(x), x.petugas]),
+    body: rows.map((x, i) => [i + 1, waktu(x.tanggal), luar ? samar(x.nik) : sensor(x.nik), x.nama, x.alamat, namaBarang(x), x.petugas]),
     styles: { fontSize: 8 }, headStyles: { fillColor: [20, 69, 47] }
   });
   let y = pdf.lastAutoTable.finalY + 12;
@@ -345,5 +358,7 @@ $("b-pdf").onclick = () => {
     pdf.text(dicetak, 14, 203);
     pdf.text("Halaman " + i + " dari " + total, 283, 203, { align: "right" });
   }
-  pdf.save("laporan-sipas-" + hari(new Date()) + ".pdf");
-};
+  pdf.save("laporan-sipas-" + (luar ? "pihak-luar-" : "") + hari(new Date()) + ".pdf");
+}
+$("b-pdf").onclick = () => buatPdf(false);
+tombolLuar.onclick = () => buatPdf(true);
