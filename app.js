@@ -245,5 +245,14 @@ $("b-pdf").onclick = () => {
   pdf.text("Manajer KDKMP Gununghalu", 220, y + 6);
   pdf.text("Muhamad Husaini Fakhrul Hadi", 220, y + 30);
   pdf.line(220, y + 31, 220 + pdf.getTextWidth("Muhamad Husaini Fakhrul Hadi"), y + 31);
+  // Footer di setiap halaman
+  const dicetak = "Dicetak oleh aplikasi SIPAS pada " + waktu(new Date()) + " WIB";
+  const total = pdf.getNumberOfPages();
+  for (let i = 1; i <= total; i++) {
+    pdf.setPage(i);
+    pdf.setFontSize(8); pdf.setTextColor(100);
+    pdf.text(dicetak, 14, 203);
+    pdf.text("Halaman " + i + " dari " + total, 283, 203, { align: "right" });
+  }
   pdf.save("laporan-sipas-" + hari(new Date()) + ".pdf");
 };
