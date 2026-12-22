@@ -6,7 +6,32 @@ import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, query, orderB
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = id => document.getElementById(id);
-const NAMA = { sphp: "Beras SPHP 5 Kg", minyakita: "Minyakita 1 Pouch" };
+const AWAL = {
+  sphp: { nama: "Beras SPHP 5 Kg", satuan: "karung", batas: 1, periode: "sekali", aktif: true },
+  minyakita: { nama: "Minyakita 1 Pouch", satuan: "pouch", batas: 1, periode: "sekali", aktif: true }
+};
+const PERIODE = { sekali: "sekali saja", harian: "per hari", mingguan: "per minggu", bulanan: "per bulan" };
+let KOM = {}, stopKom = null, editId = "";
+const namaBarang = x => x.namaBarang || KOM[x.jenis]?.nama || AWAL[x.jenis]?.nama || x.jenis;
+
+// Harus sama dengan hitungan di firestore.rules (waktu WIB)
+function idSlot(j, nik, n) {
+  const p = KOM[j].periode, t = Date.now() + 252e5, h = Math.floor(t / 864e5), d = new Date(t);
+  if (p === "sekali" && n === 1) return j + "_" + nik;
+  const k = p === "harian" ? "h" + h : p === "mingguan" ? "m" + Math.floor((h + 3) / 7)
+    : p === "bulanan" ? "b" + (d.getUTCFullYear() * 12 + d.getUTCMonth() + 1) : "s";
+  return j + "_" + nik + "_" + k + "_" + n;
+}
+// Cari jatah kosong. n = 0 berarti jatah habis
+async function cariSlot(j, nik, ambil) {
+  let terakhir = null;
+  for (let n = 1; n <= KOM[j].batas; n++) {
+    const ref = doc(db, "transaksi", idSlot(j, nik, n)), s = await ambil(ref);
+    if (!s.exists()) return { n, ref };
+    terakhir = s.data();
+  }
+  return { n: 0, terakhir };
+}
 const ZONA = "Asia/Jakarta";
 const hari = d => d.toLocaleDateString("en-CA", { timeZone: ZONA }); // YYYY-MM-DD
 const waktu = d => d.toLocaleString("id-ID", { timeZone: ZONA, dateStyle: "medium", timeStyle: "short" });
@@ -33,7 +58,9 @@ onAuthStateChanged(auth, async u => {
   if (stopPetugas) { stopPetugas(); stopPetugas = null; }
   $("nav-petugas").hidden = true; $("p-isi").textContent = ""; $("f-petugas").reset(); $("p-pesan").textContent = ""; $("saran").hidden = true;
   document.querySelector('[data-hal="dashboard"]').click();
-  data = []; user = null; peran = ""; render();
+  if (stopKom) { stopKom(); stopKom = null; }
+  KOM = {}; jenis = ""; $("nav-komoditi").hidden = true; $("form").hidden = true; $("f-komoditi").reset();
+  data = []; user = null; peran = ""; tampilKomoditi();
   $("form").reset(); pesan(""); $("cek").textContent = "";
   $("app").hidden = true; $("masuk").hidden = !!u;
   if (!u) { if (!$("status").classList.contains("tolak")) status(""); return; }
@@ -57,6 +84,13 @@ onAuthStateChanged(auth, async u => {
     stopPetugas = onSnapshot(collection(db, "petugas"), tampilPetugas,
       () => pesanPetugas("Daftar petugas tidak bisa dibaca. Pastikan Rules baru sudah di-Publish.", "tolak"));
   }
+  if (peran === "admin") $("nav-komoditi").hidden = false;
+  stopKom = onSnapshot(collection(db, "komoditi"), s => {
+    KOM = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
+    if (s.empty && !s.metadata.fromCache && peran === "admin")
+      for (const id in AWAL) setDoc(doc(db, "komoditi", id), AWAL[id]).catch(() => status("Gagal membuat komoditi. Publish Rules baru.", "tolak"));
+    tampilKomoditi();
+  }, () => status("Komoditi tidak bisa dibaca. Publish Rules baru.", "tolak"));
   stop = onSnapshot(query(collection(db, "transaksi"), orderBy("waktu", "desc")), s => {
     data = s.docs.map(d => {
       const x = d.data({ serverTimestamps: "estimate" });
@@ -74,12 +108,62 @@ document.querySelectorAll("[data-hal]").forEach(b => b.onclick = () => {
   });
 });
 
-document.querySelectorAll("[data-jenis]").forEach(b => b.onclick = () => {
+function pilihJenis(j) {
   if (sibuk) return;
-  jenis = b.dataset.jenis;
-  document.querySelectorAll("[data-jenis]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  jenis = j;
+  document.querySelectorAll("[data-jenis]").forEach(x => x.setAttribute("aria-pressed", x.dataset.jenis === j));
   $("form").hidden = false; $("form").reset(); $("saran").hidden = true; pesan(""); cek(); $("nik").focus();
-});
+}
+
+function tombol(teks, aksi) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = teks; b.onclick = aksi; return b;
+}
+function tampilKomoditi() {
+  ["statistik", "jenis-list", "k-isi"].forEach(id => $(id).textContent = "");
+  document.querySelectorAll(".cepat [data-jual]").forEach(b => b.remove());
+  const pilihan = $("f-jenis").value;
+  $("f-jenis").length = 1;
+  const awalCepat = document.querySelector(".cepat").firstElementChild;
+  for (const [id, k] of Object.entries(KOM)) {
+    $("f-jenis").add(new Option(k.nama, id));
+    const tr = document.createElement("tr");
+    [k.nama, k.batas + " " + k.satuan + " " + PERIODE[k.periode], k.aktif ? "Aktif" : "Nonaktif"].forEach(v => sel(tr, v));
+    sel(tr, "").append(tombol("Ubah", () => {
+      editId = id;
+      $("k-nama").value = k.nama; $("k-satuan").value = k.satuan; $("k-batas").value = k.batas;
+      $("k-periode").value = k.periode; $("k-aktif").value = k.aktif ? "1" : ""; $("k-nama").focus();
+    }));
+    $("k-isi").append(tr);
+    if (!k.aktif) continue;
+    const kartu = document.createElement("div"); kartu.className = "stat";
+    kartu.innerHTML = '<h2></h2><div class="angka" id="hari-' + id + '">0</div><p class="abu">Total: <span id="total-' + id + '">0</span> <span></span></p>';
+    kartu.querySelector("h2").textContent = k.nama + " hari ini";
+    kartu.querySelector("p").lastElementChild.textContent = k.satuan;
+    $("statistik").append(kartu);
+    const b = tombol(k.nama, () => pilihJenis(id)); b.dataset.jenis = id;
+    b.setAttribute("aria-pressed", id === jenis); $("jenis-list").append(b);
+    const c = tombol("Jual " + k.nama, () => { document.querySelector('[data-hal="transaksi"]').click(); pilihJenis(id); });
+    c.dataset.jual = id; awalCepat.before(c);
+  }
+  $("f-jenis").value = KOM[pilihan] ? pilihan : "";
+  if (jenis && !KOM[jenis]?.aktif) { jenis = ""; $("form").hidden = true; }
+  render();
+  if (jenis) cek();
+}
+$("f-komoditi").onreset = () => { editId = ""; $("k-pesan").textContent = ""; };
+$("f-komoditi").onsubmit = async e => {
+  e.preventDefault();
+  const nama = $("k-nama").value.trim(), satuan = $("k-satuan").value.trim(), batas = Number($("k-batas").value);
+  const id = editId || nama.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 30);
+  const info = (t, c) => { $("k-pesan").textContent = t; $("k-pesan").className = c; };
+  if (!id || !satuan) return info("Isi nama dan satuan.", "tolak");
+  if (!editId && KOM[id]) return info("Komoditi sudah ada. Gunakan tombol Ubah.", "tolak");
+  try {
+    await setDoc(doc(db, "komoditi", id), { nama, satuan, batas, periode: $("k-periode").value, aktif: !!$("k-aktif").value });
+    $("f-komoditi").reset(); info("Tersimpan: " + nama, "ok");
+  } catch (err) { info("Gagal menyimpan. Pastikan Rules baru sudah di-Publish.", "tolak"); }
+};
 
 async function cek() {
   const nik = $("nik").value, j = jenis, urut = ++urutCek, c = $("cek");
@@ -87,14 +171,14 @@ async function cek() {
   if (nik.length !== 16) { c.textContent = nik ? nik.length + " dari 16 digit" : ""; return; }
   c.textContent = "Memeriksa NIK...";
   try {
-    const s = await getDoc(doc(db, "transaksi", j + "_" + nik));
+    const s = await cariSlot(j, nik, getDoc);
     if (urut !== urutCek) return;
-    if (s.exists()) {
-      const x = s.data();
-      c.textContent = "DITOLAK: NIK ini sudah membeli " + NAMA[j] + " pada " + waktu(x.waktu.toDate()) + " atas nama " + x.nama + ".";
+    const k = KOM[j];
+    if (!s.n) {
+      c.textContent = "DITOLAK: jatah " + k.nama + " (" + k.batas + " " + k.satuan + " " + PERIODE[k.periode] + ") sudah habis. Terakhir " + waktu(s.terakhir.waktu.toDate()) + " atas nama " + s.terakhir.nama + ".";
       c.className = "tolak";
     } else {
-      c.textContent = "Boleh membeli " + NAMA[j] + "."; c.className = "ok";
+      c.textContent = "Boleh membeli 1 " + k.satuan + " " + k.nama + " (pembelian ke-" + s.n + " dari " + k.batas + ")."; c.className = "ok";
       $("simpan").disabled = sibuk;
     }
   } catch (e) {
@@ -112,7 +196,7 @@ function saran(teks, minimal) {
   const orang = new Map(); // data urut terbaru dulu
   for (const x of data) {
     if (!orang.has(x.nik)) orang.set(x.nik, { nik: x.nik, nama: x.nama, alamat: x.alamat, beli: [] });
-    orang.get(x.nik).beli.push(NAMA[x.jenis]);
+    orang.get(x.nik).beli.push(namaBarang(x));
   }
   const cocok = [...orang.values()].filter(o => o.nik.startsWith(q) || o.nama.toLowerCase().includes(q))
     .filter(o => !(o.nik === $("nik").value && o.nama === $("nama").value)).slice(0, 5);
@@ -168,14 +252,14 @@ $("form").onsubmit = async e => {
   if (!nama) { pesan("Isi nama pembeli.", "tolak"); return; }
   sibuk = true; $("simpan").disabled = true; pesan("Menyimpan...");
   try {
-    const ref = doc(db, "transaksi", j + "_" + nik);
     await runTransaction(db, async t => {
-      if ((await t.get(ref)).exists()) throw new Error("ganda");
-      t.set(ref, { jenis: j, nik, nama, alamat, waktu: serverTimestamp(), petugas: user });
+      const s = await cariSlot(j, nik, r => t.get(r));
+      if (!s.n) throw new Error("ganda");
+      t.set(s.ref, { jenis: j, namaBarang: KOM[j].nama, ke: s.n, nik, nama, alamat, waktu: serverTimestamp(), petugas: user });
     });
-    $("form").reset(); $("saran").hidden = true; pesan("Tersimpan: " + nama + ", " + NAMA[j] + ".", "ok"); $("nik").focus();
+    $("form").reset(); $("saran").hidden = true; pesan("Tersimpan: " + nama + ", " + KOM[j].nama + ".", "ok"); $("nik").focus();
   } catch (err) {
-    pesan(err.message === "ganda" ? "DITOLAK: NIK ini sudah membeli barang tersebut."
+    pesan(err.message === "ganda" ? "DITOLAK: jatah NIK ini sudah habis."
       : "Gagal menyimpan. Jangan serahkan barang sebelum transaksi tercatat.", "tolak");
   }
   sibuk = false; cek();
@@ -189,16 +273,21 @@ function tersaring() {
 
 function render() {
   const kini = hari(new Date());
-  for (const j in NAMA) {
+  const aktif = Object.keys(KOM).filter(j => KOM[j].aktif);
+  for (const j of aktif) {
     const semua = data.filter(x => x.jenis === j);
+    if (!$("total-" + j)) continue;
     $("total-" + j).textContent = semua.length;
     $("hari-" + j).textContent = semua.filter(x => hari(x.tanggal) === kini).length;
   }
-  $("minggu").textContent = "";
+  $("minggu").textContent = ""; $("kepala-minggu").textContent = "";
+  for (const t of ["Tanggal", ...aktif.map(j => KOM[j].nama)]) {
+    const th = document.createElement("th"); th.textContent = t; $("kepala-minggu").append(th);
+  }
   for (let i = 0; i < 7; i++) {
     const d = new Date(Date.now() - i * 864e5), k = hari(d), tr = document.createElement("tr");
     sel(tr, d.toLocaleDateString("id-ID", { timeZone: ZONA, weekday: "short", day: "numeric", month: "short" }));
-    for (const j in NAMA) sel(tr, data.filter(x => x.jenis === j && hari(x.tanggal) === k).length);
+    for (const j of aktif) sel(tr, data.filter(x => x.jenis === j && hari(x.tanggal) === k).length);
     $("minggu").append(tr);
   }
   const rows = tersaring();
@@ -206,7 +295,7 @@ function render() {
   $("isi").textContent = "";
   for (const x of rows.slice(0, 200)) {
     const tr = document.createElement("tr");
-    [waktu(x.tanggal), x.nik, x.nama, x.alamat, NAMA[x.jenis], x.petugas].forEach(v => sel(tr, v));
+    [waktu(x.tanggal), x.nik, x.nama, x.alamat, namaBarang(x), x.petugas].forEach(v => sel(tr, v));
     const td = sel(tr, "");
     if (peran === "admin") {
       const b = document.createElement("button");
@@ -231,12 +320,14 @@ $("b-pdf").onclick = () => {
   pdf.setFontSize(10);
   pdf.text("KDKMP Gununghalu, Bandung Barat", 42, 20);
   const a = $("f-dari").value || "awal", z = $("f-sampai").value || "sekarang";
-  const n = j => rows.filter(x => x.jenis === j).length;
-  pdf.text(`Periode: ${a} s.d. ${z} | Beras SPHP: ${n("sphp")} karung | Minyakita: ${n("minyakita")} pouch`, 42, 26);
+  const jumlah = {};
+  for (const x of rows) jumlah[namaBarang(x)] = (jumlah[namaBarang(x)] || 0) + 1;
+  const ringkas = pdf.splitTextToSize(`Periode: ${a} s.d. ${z} | ` + Object.entries(jumlah).map(([n, v]) => n + ": " + v).join(" | "), 240);
+  pdf.text(ringkas, 42, 26);
   pdf.autoTable({
-    startY: 34,
+    startY: Math.max(34, 26 + ringkas.length * 5),
     head: [["No", "Waktu", "NIK", "Nama", "Alamat", "Barang", "Petugas"]],
-    body: rows.map((x, i) => [i + 1, waktu(x.tanggal), x.nik, x.nama, x.alamat, NAMA[x.jenis], x.petugas]),
+    body: rows.map((x, i) => [i + 1, waktu(x.tanggal), x.nik, x.nama, x.alamat, namaBarang(x), x.petugas]),
     styles: { fontSize: 8 }, headStyles: { fillColor: [20, 69, 47] }
   });
   let y = pdf.lastAutoTable.finalY + 12;

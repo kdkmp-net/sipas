@@ -59,7 +59,7 @@ td button{padding:5px 10px;color:#ff8a94}
 @media (max-width:760px){#app{display:block}aside{position:static;height:auto;gap:12px;border-right:0;border-bottom:1px solid var(--garis)}nav{flex-direction:row}nav button{flex:1;flex-direction:column;gap:4px;font-size:12px;padding:9px 4px;text-align:center}.akun{flex-direction:row;justify-content:space-between;align-items:center}.isi{padding:14px}}
 .saran{display:flex;flex-direction:column;gap:6px}
 .saran button{text-align:left;font-weight:400}.saran b{display:block}.saran small{color:var(--abu)}
-#p-pesan:empty{display:none}
+#p-pesan:empty,#k-pesan:empty{display:none}
 </style>
 </head>
 <body>
@@ -73,7 +73,7 @@ td button{padding:5px 10px;color:#ff8a94}
     <button id="b-masuk" class="utama">Masuk dengan Google</button>
   </section>
   <div class="awas"><b>PERHATIAN: PEMBELIAN DIAWASI</b>
-    Setiap pembelian dicatat berdasarkan NIK KTP. Satu NIK hanya berhak membeli 1 karung beras SPHP 5 Kg dan 1 pouch Minyakita. Pembelian ganda ditolak sistem. Penimbunan dan penyalahgunaan barang subsidi dapat diproses sesuai hukum yang berlaku.</div>
+    Setiap pembelian dicatat berdasarkan NIK KTP. Setiap komoditi memiliki batas pembelian per NIK. Pembelian melebihi batas ditolak sistem. Penimbunan dan penyalahgunaan barang subsidi dapat diproses sesuai hukum yang berlaku.</div>
 </div>
 <div id="app" hidden>
   <aside>
@@ -83,31 +83,24 @@ td button{padding:5px 10px;color:#ff8a94}
       <button data-hal="transaksi" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Transaksi</button>
       <button data-hal="data" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Data dan Laporan</button>
       <button data-hal="petugas" id="nav-petugas" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6"/></svg>Petugas</button>
+      <button data-hal="komoditi" id="nav-komoditi" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg>Komoditi</button>
     </nav>
     <div class="akun"><span id="siapa"></span><button id="b-keluar">Keluar</button></div>
   </aside>
   <main class="isi">
     <div class="awas"><b>PERHATIAN: PEMBELIAN DIAWASI</b>
-    Setiap pembelian dicatat berdasarkan NIK KTP. Satu NIK hanya berhak membeli 1 karung beras SPHP 5 Kg dan 1 pouch Minyakita. Pembelian ganda ditolak sistem. Penimbunan dan penyalahgunaan barang subsidi dapat diproses sesuai hukum yang berlaku.</div>
+    Setiap pembelian dicatat berdasarkan NIK KTP. Setiap komoditi memiliki batas pembelian per NIK. Pembelian melebihi batas ditolak sistem. Penimbunan dan penyalahgunaan barang subsidi dapat diproses sesuai hukum yang berlaku.</div>
     <section id="h-dashboard" style="display:flex;flex-direction:column;gap:16px">
-      <div class="kartu"><h2>Ringkasan Penjualan</h2><div class="grid">
-        <div class="stat"><h2>Beras SPHP hari ini</h2><div class="angka" id="hari-sphp">0</div><p class="abu">Total: <span id="total-sphp">0</span> karung</p></div>
-        <div class="stat"><h2>Minyakita hari ini</h2><div class="angka" id="hari-minyakita">0</div><p class="abu">Total: <span id="total-minyakita">0</span> pouch</p></div>
-      </div></div>
+      <div class="kartu"><h2>Ringkasan Penjualan</h2><div class="grid" id="statistik"></div></div>
       <div class="kartu"><h2>Aksi Cepat</h2><div class="cepat">
-        <button data-ke="transaksi" data-pilih="sphp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Jual Beras SPHP</button>
-        <button data-ke="transaksi" data-pilih="minyakita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Jual Minyakita</button>
         <button data-ke="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Data Pembeli</button>
         <button data-ke="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg>Laporan PDF</button>
       </div></div>
-      <div class="kartu"><h2>7 hari terakhir</h2><div class="tabel"><table><thead><tr><th>Tanggal</th><th>Beras SPHP</th><th>Minyakita</th></tr></thead><tbody id="minggu"></tbody></table></div></div>
+      <div class="kartu"><h2>7 hari terakhir</h2><div class="tabel"><table><thead><tr id="kepala-minggu"></tr></thead><tbody id="minggu"></tbody></table></div></div>
     </section>
     <section id="h-transaksi" class="kartu" hidden>
       <h2>Pilih jenis transaksi</h2>
-      <div class="baris pilih">
-        <button data-jenis="sphp" aria-pressed="false">Beras SPHP 5 Kg</button>
-        <button data-jenis="minyakita" aria-pressed="false">Minyakita 1 Pouch</button>
-      </div>
+      <div class="baris pilih" id="jenis-list"></div>
       <form id="form" autocomplete="off" hidden style="display:flex;flex-direction:column;gap:12px">
         <label>NIK (16 digit, cocokkan dengan KTP asli)<input id="nik" inputmode="numeric" maxlength="16"></label>
         <div id="saran" class="saran" hidden></div>
@@ -121,7 +114,7 @@ td button{padding:5px 10px;color:#ff8a94}
     <section id="h-data" class="kartu" hidden>
       <h2>Data transaksi</h2>
       <div class="baris">
-        <select id="f-jenis" aria-label="Jenis barang"><option value="">Semua barang</option><option value="sphp">Beras SPHP</option><option value="minyakita">Minyakita</option></select>
+        <select id="f-jenis" aria-label="Jenis barang"><option value="">Semua barang</option></select>
         <label class="baris">Dari <input type="date" id="f-dari"></label>
         <label class="baris">Sampai <input type="date" id="f-sampai"></label>
         <input type="search" id="f-cari" placeholder="Cari NIK atau nama" aria-label="Cari NIK atau nama">
@@ -141,13 +134,23 @@ td button{padding:5px 10px;color:#ff8a94}
       </form>
       <div class="tabel"><table><thead><tr><th>Nama</th><th>Gmail</th><th>Peran</th><th></th></tr></thead><tbody id="p-isi"></tbody></table></div>
     </section>
+    <section id="h-komoditi" class="kartu" hidden>
+      <h2>Kelola komoditi</h2>
+      <form id="f-komoditi" style="display:flex;flex-direction:column;gap:12px" autocomplete="off">
+        <label>Nama komoditi<input id="k-nama" maxlength="60" placeholder="Gula Pasir 1 Kg" required></label>
+        <label>Satuan<input id="k-satuan" maxlength="20" placeholder="bungkus" required></label>
+        <label>Batas per NIK<input id="k-batas" type="number" min="1" max="10" value="1" required></label>
+        <label>Berlaku<select id="k-periode"><option value="sekali">Sekali saja (selamanya)</option><option value="harian">Per hari</option><option value="mingguan">Per minggu (Senin-Minggu)</option><option value="bulanan">Per bulan</option></select></label>
+        <label>Status<select id="k-aktif"><option value="1">Aktif dijual</option><option value="">Nonaktif</option></select></label>
+        <div class="baris"><button class="utama">Simpan komoditi</button><button type="reset">Batal</button></div>
+        <p id="k-pesan" role="status"></p>
+      </form>
+      <div class="tabel"><table><thead><tr><th>Nama</th><th>Batas</th><th>Status</th><th></th></tr></thead><tbody id="k-isi"></tbody></table></div>
+    </section>
   </main>
 </div>
 <script>
-document.querySelectorAll("[data-ke]").forEach(b=>b.onclick=()=>{
-  document.querySelector('[data-hal="'+b.dataset.ke+'"]').click();
-  if(b.dataset.pilih)document.querySelector('[data-jenis="'+b.dataset.pilih+'"]').click();
-});
+document.querySelectorAll("[data-ke]").forEach(b=>b.onclick=()=>document.querySelector('[data-hal="'+b.dataset.ke+'"]').click());
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
