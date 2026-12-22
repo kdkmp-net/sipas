@@ -226,14 +226,15 @@ function render() {
 $("b-pdf").onclick = () => {
   const rows = tersaring();
   const pdf = new window.jspdf.jsPDF({ orientation: "landscape" });
-  pdf.setFontSize(14); pdf.text("Laporan Distribusi Subsidi (SIPAS)", 14, 14);
+  pdf.addImage(document.querySelector("img.logo").src, "PNG", 14, 6, 24, 24);
+  pdf.setFontSize(14); pdf.text("Laporan Distribusi Subsidi (SIPAS)", 42, 14);
   pdf.setFontSize(10);
-  pdf.text("KDKMP Gununghalu, Bandung Barat", 14, 20);
+  pdf.text("KDKMP Gununghalu, Bandung Barat", 42, 20);
   const a = $("f-dari").value || "awal", z = $("f-sampai").value || "sekarang";
   const n = j => rows.filter(x => x.jenis === j).length;
-  pdf.text(`Periode: ${a} s.d. ${z} | Beras SPHP: ${n("sphp")} karung | Minyakita: ${n("minyakita")} pouch`, 14, 26);
+  pdf.text(`Periode: ${a} s.d. ${z} | Beras SPHP: ${n("sphp")} karung | Minyakita: ${n("minyakita")} pouch`, 42, 26);
   pdf.autoTable({
-    startY: 30,
+    startY: 34,
     head: [["No", "Waktu", "NIK", "Nama", "Alamat", "Barang", "Petugas"]],
     body: rows.map((x, i) => [i + 1, waktu(x.tanggal), x.nik, x.nama, x.alamat, NAMA[x.jenis], x.petugas]),
     styles: { fontSize: 8 }, headStyles: { fillColor: [20, 69, 47] }
@@ -241,7 +242,8 @@ $("b-pdf").onclick = () => {
   let y = pdf.lastAutoTable.finalY + 12;
   if (y > 170) { pdf.addPage(); y = 20; }
   pdf.text("Gununghalu, " + new Date().toLocaleDateString("id-ID", { timeZone: ZONA, dateStyle: "long" }), 220, y);
-  pdf.text("Pengurus KDKMP Gununghalu", 220, y + 6);
-  pdf.text("(.................................)", 220, y + 30);
+  pdf.text("Manajer KDKMP Gununghalu", 220, y + 6);
+  pdf.text("Muhamad Husaini Fakhrul Hadi", 220, y + 30);
+  pdf.line(220, y + 31, 220 + pdf.getTextWidth("Muhamad Husaini Fakhrul Hadi"), y + 31);
   pdf.save("laporan-sipas-" + hari(new Date()) + ".pdf");
 };
